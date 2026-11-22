@@ -8,6 +8,8 @@ import pytest
 from fastapi.testclient import TestClient
 from app.main import app
 from tests.test_integracion_api import client, datos
+from fastapi import FastAPI
+from app.presentation import openapi as openapi_module
 
 @pytest.mark.parametrize("path", ["/justificativos/NO-EXISTE", "/estudiantes/12345678-5", "/carreras/NO-EXISTE", "/facultades/NO-EXISTE", "/ruta-inexistente"])
 def test_errores_uniformes(db,path):
@@ -95,3 +97,76 @@ def test_arranque_con_puerto_ocupado(tmp_path):
                 assert f":{port}/docs" not in content
             finally:
                 process.terminate(); process.wait(timeout=10)
+
+
+def test_openapi_reutiliza_esquema_en_cache():
+    app_prueba = FastAPI()
+    esquema_guardado = {"paths": {}}
+
+    app_prueba.openapi_schema = esquema_guardado
+
+    openapi_module.configurar_contrato(app_prueba)
+
+    resultado = app_prueba.openapi()
+
+    assert resultado is esquema_guardado
+
+
+def test_openapi_ignora_recursos_desconocidos(monkeypatch):
+    app_prueba = FastAPI()
+
+    esquema = {
+        "paths": {
+            "/recurso-desconocido": {
+                "get": {}
+            }
+        }
+    }
+
+    monkeypatch.setattr(
+        openapi_module,
+        "get_openapi",
+        lambda **kwargs: esquema
+    )
+
+    openapi_module.configurar_contrato(app_prueba)
+
+    resultado = app_prueba.openapi()
+
+    assert resultado is esquema
+    assert esquema["paths"]["/recurso-desconocido"]["get"] == {}
+
+
+def test_openapi_ignora_metodos_no_permitidos(monkeypatch):
+    app_prueba = FastAPI()
+
+    esquema = {
+        "paths": {
+            "/cursos": {
+                "options": {}
+            }
+        }
+    }
+
+    monkeypatch.setattr(
+        openapi_module,
+        "get_openapi",
+        lambda **kwargs: esquema
+    )
+
+    openapi_module.configurar_contrato(app_prueba)
+
+    resultado = app_prueba.openapi()
+
+    assert resultado is esquema
+    assert esquema["paths"]["/cursos"]["options"] == {}
+
+
+def test_ruta_raiz_disponible():
+    with TestClient(app) as api:
+        response = api.get("/")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "mensaje": "API funcionando correctamente"
+    }

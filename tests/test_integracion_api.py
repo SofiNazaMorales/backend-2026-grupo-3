@@ -76,3 +76,52 @@ def test_fk_rollback_no_rompe_sesion(db):
         assert api.post("/justificativos",json=datos()).status_code == 201
         assert api.delete("/estudiantes/20.123.554-5").status_code == 409
         assert api.get("/estudiantes/20.123.554-5").status_code == 200
+
+def test_obtener_estudiante_por_rut(db):
+    with client(db) as api:
+        body = dict(
+            rut_estudiante="12345678-5",
+            nombre="Ana",
+            apellido="Prueba",
+            email_institucional="ana.prueba@alu.uct.cl",
+            id_carrera="ICI-INF"
+        )
+
+        creacion = api.post("/estudiantes", json=body)
+        assert creacion.status_code == 201
+
+        response = api.get("/estudiantes/12345678-5")
+
+        assert response.status_code == 200
+        assert response.json()["data"]["nombre"] == "Ana"
+        assert response.json()["data"]["rut_estudiante"] == "12.345.678-5"
+
+
+def test_crear_carrera(db):
+    with client(db) as api:
+        body = {
+            "id_carrera": "ICI-TEST",
+            "codigo": "PLAN-TEST",
+            "nombre_carrera": "Carrera de prueba",
+            "duracion_semestre": 10,
+            "facultad": "Facultad de Ingeniería"
+        }
+
+        response = api.post("/carreras", json=body)
+
+        assert response.status_code == 201
+        assert response.json()["data"]["id_carrera"] == "ICI-TEST"
+        assert response.json()["data"]["nombre_carrera"] == "Carrera de prueba"
+
+def test_listar_estudiantes(db):
+    with client(db) as api:
+        response = api.get("/estudiantes")
+
+        assert response.status_code == 200
+
+        data = response.json()["data"]
+
+        assert "items" in data
+        assert "total" in data
+        assert data["total"] == len(data["items"])
+        assert data["total"] >= 2
