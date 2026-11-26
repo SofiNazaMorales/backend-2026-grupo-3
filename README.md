@@ -223,3 +223,22 @@ main y un PR. La implementación no fabrica ese historial ni publica cambios.
 Una persona sorteada debe poder presentar todo. Mostrar dos operaciones exitosas,
 un error y una consulta combinada; además, migración, seeder, pruebas y persistencia
 tras reinicio. Decisiones y límites se documentan en docs/modelo_y_alcance.md.
+
+## Ejecución con Docker
+
+El proyecto incluye un entorno contenerizado mediante `Dockerfile` (multi-stage con Python 3.12) y `compose.yaml`, levantando tres servicios independientes: la API (`api`), la base de datos PostgreSQL 17 (`db`) con volumen persistente (`pgdata`) y el panel web `pgAdmin` (`pgadmin`).
+
+1. **Preparar variable de entorno locales** (en PowerShell o Bash):
+```powershell
+Copy-Item .env.example .env
+```
+2. Construir imagen y levantar servicios (API, PostgreSQL 17 y pgAdmin):
+   `docker compose up --build -d`
+3. Verificar estado y logs en tiempo real:
+   `docker compose ps`
+   `docker compose logs -f api`
+4. Ejecutar migraciones o poblar datos iniciales (seeder):
+   `docker compose exec api alembic upgrade head`
+   `docker compose exec api python run_seeder.py`
+5. Detener contenedores conservando datos (añadir `-v` solo si se desea borrar volúmenes):
+   `docker compose down`
