@@ -5,7 +5,7 @@ services:
     environment:
       POSTGRES_DB: ${DB_NAME:-clase}
       POSTGRES_USER: ${DB_USER:-alumno}
-      POSTGRES_PASSWORD: ${DB_PASSWORD:-mi_clave_segura}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Falta definir DB_PASSWORD en el archivo .env}
     ports:
       - "${DB_PORT_HOST:-5433}:5432"
     volumes:
@@ -25,9 +25,9 @@ services:
       DB_PORT: 5432
       DB_NAME: ${DB_NAME:-clase}
       DB_USER: ${DB_USER:-alumno}
-      DB_PASSWORD: ${DB_PASSWORD:-mi_clave_segura}
+      DB_PASSWORD: ${DB_PASSWORD:?Falta definir DB_PASSWORD en el archivo .env}
       # Variable preparadas para cuando integrásemos JWT (Sección 5.5 de la pauta)
-      JWT_SECRET: ${JWT_SECRET:-cambia_este_secreto_en_el_env_local}
+      JWT_SECRET: ${JWT_SECRET:?Falta definir JWT_SECRET en el archivo .env}
       ACCESS_TOKEN_MINUTOS: ${ACCESS_TOKEN_MINUTOS:-15}
       REFRESH_TOKEN_DIAS: ${REFRESH_TOKEN_DIAS:-7}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
@@ -42,7 +42,7 @@ services:
     container_name: justificativos_pgadmin
     environment:
       PGADMIN_DEFAULT_EMAIL: ${PGADMIN_EMAIL:-admin@example.com}
-      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASSWORD:-admin}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASSWORD:?Falta definir PGADMIN_PASSWORD en el archivo .env}
     ports:
       - "127.0.0.1:${PGADMIN_PORT:-5050}:80"
     volumes:

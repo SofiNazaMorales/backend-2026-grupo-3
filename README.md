@@ -226,9 +226,11 @@ tras reinicio. Decisiones y límites se documentan en docs/modelo_y_alcance.md.
 
 ## Ejecución con Docker
 
-El proyecto incluye un entorno contenerizado mediante `Dockerfile` (multi-stage con Python 3.12) y `compose.yaml`, levantando tres servicios independientes: la API (`api`), la base de datos PostgreSQL 17 (`db`) con volumen persistente (`pgdata`) y el panel web `pgAdmin` (`pgadmin`).
+El proyecto incluye un entorno contenerizado mediante `Dockerfile` (multi-stage con Python 3.12 y ejecución bajo usuario sin privilegios `appuser`) y `compose.yaml`, levantando tres servicios independientes: la API (`api`), la base de datos PostgreSQL 17 (`db`) con volumen persistente (`pgdata`) y el panel web `pgAdmin` (`pgadmin`, expuesto solo en `127.0.0.1`).
 
-1. **Preparar variable de entorno locales** (en PowerShell o Bash):
+> **Nota de seguridad:** Los valores incluidos en `.env.example` son exclusivamente para desarrollo local. En **Kubero UCT** no se utiliza `.env`; todas las credenciales y secretos (`DB_PASSWORD`, `JWT_SECRET`, etc.) se inyectan directamente en la configuración de entorno de la plataforma.
+
+1. **Preparar variables de entorno locales** (completar `DB_PASSWORD`, `JWT_SECRET` y `PGADMIN_PASSWORD` en `.env`):
 ```powershell
 Copy-Item .env.example .env
 ```
@@ -238,7 +240,8 @@ Copy-Item .env.example .env
    `docker compose ps`
    `docker compose logs -f api`
 4. Ejecutar migraciones o poblar datos iniciales (seeder):
-   `docker compose exec api alembic upgrade head`
    `docker compose exec api python run_seeder.py`
+# Solo si creaste una migración nueva con el contenedor ya corriendo:
+# docker compose exec api alembic upgrade head
 5. Detener contenedores conservando datos (añadir `-v` solo si se desea borrar volúmenes):
    `docker compose down`
