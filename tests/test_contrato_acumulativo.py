@@ -73,8 +73,13 @@ def test_openapi_contrato_y_referencias():
             assert "422" in operation["responses"]
             success=operation["responses"].get("201",operation["responses"].get("200"))
             if success: assert success["content"]["application/json"]["schema"]
-            if method in {"post","put"}:
+            if method in {"post","put"} and path not in {"/auth/refresh", "/auth/logout"}:
                 assert operation["requestBody"]["content"]["application/json"]["example"]
+            elif path in {"/auth/refresh", "/auth/logout"}:
+                assert "requestBody" not in operation
+                parameters = {p["name"]: p["in"] for p in operation["parameters"]}
+                assert parameters["refresh_token"] == "cookie"
+                assert parameters["X-CSRF-Token"] == "header"
 
 def test_arranque_con_puerto_ocupado(tmp_path):
     root=Path(__file__).resolve().parents[1]
