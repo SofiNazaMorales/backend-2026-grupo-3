@@ -30,7 +30,7 @@ services:
       JWT_SECRET: ${JWT_SECRET:?Falta definir JWT_SECRET en el archivo .env}
       ACCESS_TOKEN_MINUTOS: ${ACCESS_TOKEN_MINUTOS:-15}
       REFRESH_TOKEN_DIAS: ${REFRESH_TOKEN_DIAS:-7}
-      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-false}
     ports:
       - "${APP_PORT:-8000}:8000"
     depends_on:
