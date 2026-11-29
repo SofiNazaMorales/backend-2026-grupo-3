@@ -1,7 +1,7 @@
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 from app.main import app
-from app.infrastructure.database import SessionLocal, get_db
+from app.infrastructure.database import get_db
 from app.infrastructure.models import CarreraModel
 
 def test_api_raiz_responde_disponibilidad():
@@ -95,4 +95,4 @@ def test_endpoint_carreras_lee_desde_bd_aislada(db):
             assert "PLAN-MEC" in str(datos)
 
     finally:
-        app.dependency_overrides.clear
+        app.dependency_overrides.clear()
