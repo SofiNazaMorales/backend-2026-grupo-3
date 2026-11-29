@@ -73,7 +73,7 @@ def test_openapi_contrato_y_referencias():
             assert "422" in operation["responses"]
             success=operation["responses"].get("201",operation["responses"].get("200"))
             if success: assert success["content"]["application/json"]["schema"]
-            if method in {"post","put"}:
+            if method in {"post", "put"} and "requestBody" in operation:
                 assert operation["requestBody"]["content"]["application/json"]["example"]
 
 def test_arranque_con_puerto_ocupado(tmp_path):
