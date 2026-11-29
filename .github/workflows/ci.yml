@@ -1,0 +1,78 @@
+name: CI - Pruebas y Persistencia Docker
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [feat/ci-cd-kubero]
+
+jobs:
+    test-y-persistencia:
+        name: Ejecutar pytest y validar persistencia en PostgreSQL
+        runs-on: ubuntu-latest
+
+        steps:
+            - name: 1. Descargar código del repositorio
+              uses: actions/checkout@v4
+
+            - name: 2. Configurar Python 3.12
+              uses: actions/setup-python@v5
+              with:
+                python-version: "3.12"
+                cache: "pip"
+
+            - name: 3. Instalar dependencias de Python
+              run: |
+                python -m pip install --upgrade pip
+                pip install -r requirements.txt
+
+            - name: 4. Ejecutar suite de pruebas automatizadas (pytest)
+              run: pytest -v
+
+            - name: 5. Preparar variables de entorno para Compose
+              run: cp .env.example .env
+
+            - name: 6. Levantar contenedores con Docker Compose
+              run: docker compose up -d --build
+
+            - name: 7. Esperar a que la API y PostgreSQL estén listos
+              run: |
+                for i in $(seq 1 20); do
+                  if curl -sf http://localhost:8000/ > /dev/null; then
+                    echo "API disponible en http://localhost:8000/"
+                    exit 0
+                  fi
+                  echo "Esperando inicio de la API ($i/20)..."
+                  sleep 3
+                done
+                docker compose logs
+                exit 1
+
+            - name: 8. Insertar registro de prueba en PostgreSQL
+              run: |
+                docker exec justificativos_db psql -U alumno -d clase -c \
+                  "INSERT INTO carreras (id_carrera, codigo, nombre_carrera, duracion_semestre, facultad) VALUES ('CI-TEST', 'PLAN-CI', 'Carrera Prueba CI', 10, 'Ingenieria') ON CONFLICT (id_carrera) DO NOTHING;"
+
+            - name: 9. Reiniciar contenedores sin borrar volúmenes (validar pgdata)
+              run: |
+                docker compose down
+                docker compose up -d
+
+            - name: 10. Comprobar que el registro persiste tras el reinicio
+              run: |
+                for i in $(seq 1 15); do
+                  if docker exec justificativos_db pg_isready -U alumno -d clase > /dev/null 2>&1; then
+                    break
+                  fi
+                  sleep 2
+                done
+                RESULTADO=$(docker exec justificativos_db psql -U alumno -d clase -tAc "SELECT id_carrera FROM carreras WHERE id_carrera='CI-TEST';")
+                echo "Registro recuperado tras reinicio: $RESULTADO"
+                if [ "$RESULTADO" != "CI-TEST" ]; then
+                  echo "Error: El registro no persistió en el volumen pgdata."
+                  exit 1
+                fi
+
+            - name: 11. Limpiar entorno de prueba
+              if: always()
+              run: docker compose down -v
