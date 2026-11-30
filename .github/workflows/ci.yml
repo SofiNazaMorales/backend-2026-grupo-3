@@ -57,7 +57,7 @@ jobs:
                 sed -i 's/^DB_PORT=.*/DB_PORT=5433/' .env
 
             - name: 9. Ejecutar pruebas de integración PostgreSQL
-              run: pytest -v tests_postgres
+              run: python -m pytest -v tests_postgres
 
             - name: 10. Insertar registro de prueba en PostgreSQL
               run: |
