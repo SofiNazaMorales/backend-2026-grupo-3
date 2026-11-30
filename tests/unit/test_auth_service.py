@@ -15,17 +15,18 @@ PASSWORD = "Clave-de-prueba-123"
 @pytest.fixture
 def setup():
     service, repo, tokens = build_service()
-    service.register(EMAIL, PASSWORD)
+    service.register("Alexis",EMAIL, PASSWORD)
     return service, repo, tokens
 
 
 def test_registro_normaliza_y_rol_lo_asigna_servidor():
     service, repo, _ = build_service()
-    user = service.register("  DEMO@EXAMPLE.COM  ", PASSWORD)
+    user = service.register("Alexis", "  DEMO@EXAMPLE.COM  ", PASSWORD)
     assert user.email == EMAIL and user.rol == "estudiante"
     assert repo.commits == 1 and PASSWORD not in repr(user)
+    assert user.nombre == "Alexis"
     with pytest.raises(AuthError) as error:
-        service.register(EMAIL, PASSWORD)
+        service.register("Alexis", EMAIL, PASSWORD)
     assert error.value.status_code == 409
 
 
@@ -33,7 +34,7 @@ def test_duplicado_concurrente_se_traduce_a_conflicto():
     service, repo, _ = build_service()
     repo.duplicate_race = True
     with pytest.raises(AuthError) as error:
-        service.register(EMAIL, PASSWORD)
+        service.register("Alexis", EMAIL, PASSWORD)
     assert error.value.status_code == 409 and repo.rollbacks == 1
 
 

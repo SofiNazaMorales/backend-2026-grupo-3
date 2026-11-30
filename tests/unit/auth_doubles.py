@@ -49,10 +49,18 @@ class RepositoryDouble:
     def find_by_id(self, user_id, *, for_update=False):
         return self.users.get(user_id)
 
-    def create_user(self, email, password_hash):
+    def create_user(self, nombre, email, password_hash):
         if self.duplicate_race:
             raise DuplicateIdentity()
-        user = AuthUser(str(len(self.users)+1), email, "estudiante", password_hash=password_hash)
+
+        user = AuthUser(
+            id_usuario=str(len(self.users) + 1),
+            email=email,
+            rol="estudiante",
+            nombre=nombre,
+            password_hash=password_hash
+        )
+
         self.users[user.id_usuario] = user
         return user
 

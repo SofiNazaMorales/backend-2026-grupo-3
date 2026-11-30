@@ -8,6 +8,11 @@ from app.infrastructure.models import (
     CursoModel,
     EstudianteModel,
     JustificativoModel,
+    UsuarioModel,
+    RefreshTokenModel,
+    RecoveryTokenModel,
+    RecoveryRequestModel,
+    LoginAttemptModel,
 )
 
 config = context.config
