@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [feat/ci-cd-kubero]
+    branches: [main]
 
 jobs:
     test-y-persistencia:
@@ -30,7 +30,7 @@ jobs:
               run: cp .env.example .env
 
             - name: 5. Ejecutar suite de pruebas automatizadas (pytest)
-              run: pytest -v
+              run: pytest -v tests
 
             - name: 6. Levantar contenedores con Docker Compose
               run: docker compose up -d --build
@@ -48,17 +48,28 @@ jobs:
                 docker compose logs
                 exit 1
 
-            - name: 8. Insertar registro de prueba en PostgreSQL
+            - name: 8. Preparar base aislada para pruebas PostgreSQL
+              run: |
+                if ! docker exec justificativos_db psql -U alumno -d postgres -tAc \
+                  "SELECT 1 FROM pg_database WHERE datname='clase_test'" | grep -q 1; then
+                  docker exec justificativos_db psql -U alumno -d clase -c "CREATE DATABASE clase_test;"
+                fi
+                sed -i 's/^DB_PORT=.*/DB_PORT=5433/' .env
+
+            - name: 9. Ejecutar pruebas de integración PostgreSQL
+              run: python -m pytest -v tests_postgres
+
+            - name: 10. Insertar registro de prueba en PostgreSQL
               run: |
                 docker exec justificativos_db psql -U alumno -d clase -c \
                   "INSERT INTO carreras (id_carrera, codigo, nombre_carrera, duracion_semestre, facultad) VALUES ('CI-TEST', 'PLAN-CI', 'Carrera Prueba CI', 10, 'Ingenieria') ON CONFLICT (id_carrera) DO NOTHING;"
 
-            - name: 9. Reiniciar contenedores sin borrar volúmenes (validar pgdata)
+            - name: 11. Reiniciar contenedores sin borrar volúmenes (validar pgdata)
               run: |
                 docker compose down
                 docker compose up -d
 
-            - name: 10. Comprobar que el registro persiste tras el reinicio
+            - name: 12. Comprobar que el registro persiste tras el reinicio
               run: |
                 for i in $(seq 1 15); do
                   if docker exec justificativos_db pg_isready -U alumno -d clase > /dev/null 2>&1; then
@@ -73,7 +84,7 @@ jobs:
                    exit 1
                 fi
 
-            - name: 11. Limpiar entorno de prueba
+            - name: 13. Limpiar entorno de prueba
               if: always()
               run: |
                 if [ -f .env ]; then
