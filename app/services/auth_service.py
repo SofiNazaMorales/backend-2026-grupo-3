@@ -162,7 +162,7 @@ class AuthService:
         except Exception:
             logger.error("Falló el envío del correo de recuperación.")
             self._invalidate_recovery_token(recovery_issue.raw_token)
-                
+
     def _invalidate_recovery_token(self, token: str) -> None:
         try:
             with self.repository.transaction():

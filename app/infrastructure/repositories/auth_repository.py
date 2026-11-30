@@ -2,7 +2,9 @@
 from contextlib import contextmanager
 from uuid import UUID
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
+from datetime import datetime, timezone
+from app.infrastructure.models.recovery_token_model import RecoveryTokenModel
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError
@@ -133,10 +135,13 @@ class AuthRepositorySQLAlchemy:
         if model is None:
             return LoginAttemptState()
 
+        def utc(value):
+            return value.replace(tzinfo=timezone.utc) if value is not None and value.tzinfo is None else value
+
         return LoginAttemptState(
             failures=model.failures,
-            first_failure_at=model.first_failure_at,
-            blocked_until=model.blocked_until,
+            first_failure_at=utc(model.first_failure_at),
+            blocked_until=utc(model.blocked_until),
         )
 
     def save_login_state(
@@ -196,6 +201,11 @@ class AuthRepositorySQLAlchemy:
 
         model.password_hash = password_hash
         model.token_version += 1
+        self.session.execute(
+            update(RecoveryTokenModel)
+            .where(RecoveryTokenModel.id_usuario == identifier, RecoveryTokenModel.usado_en.is_(None))
+            .values(usado_en=datetime.now(timezone.utc))
+        )
         model.intentos_fallidos = 0
         model.bloqueado_hasta = None
 

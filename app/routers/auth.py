@@ -29,10 +29,10 @@ def registro(payload: RegistroDTO, request: Request, response: Response,
     verify_origin(request, CookieSettings.from_env())
     response.headers["Cache-Control"] = "no-store"
     user = service.register(
-    payload.nombre,
-    str(payload.email),
-    payload.password.get_secret_value()
-)
+        payload.nombre,
+        str(payload.email),
+        payload.password.get_secret_value(),
+    )
     return envelope(True, user, message="Cuenta registrada correctamente")
 
 

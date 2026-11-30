@@ -193,3 +193,18 @@ def test_csrf_no_ascii_rechaza_con_403_sin_error_interno():
     with pytest.raises(AuthError) as error:
         read_refresh(request, CookieSettings())
     assert error.value.status_code == 403
+
+
+def test_respuestas_auth_conservan_acentos_utf8(setup):
+    client, _, _, _ = setup
+    response = register_and_login(client)
+    assert response.json()["message"] == "Sesión iniciada"
+    refresh = client.post("/auth/refresh", headers=csrf(client))
+    assert refresh.status_code == 200
+    assert refresh.json()["message"] == "Sesión renovada"
+    recovery = client.post("/auth/recuperacion", json={"email": EMAIL})
+    assert recovery.status_code == 200
+    assert recovery.json()["message"] == "Si la cuenta permite recuperación, recibirá las instrucciones"
+    invalid = client.post("/auth/login", json={"email": EMAIL, "password": "incorrecta"})
+    assert invalid.status_code == 401
+    assert invalid.json()["error"]["message"] == "Credenciales inválidas o acceso no permitido"

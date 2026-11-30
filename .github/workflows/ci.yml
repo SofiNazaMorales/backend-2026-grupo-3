@@ -24,13 +24,13 @@ jobs:
             - name: 3. Instalar dependencias de Python
               run: |
                 python -m pip install --upgrade pip
-                pip install -r requirements.txt pytest httpx
+                pip install -r requirements-dev.txt
 
             - name: 4. Preparar variables de entorno para Compose
               run: cp .env.example .env
 
             - name: 5. Ejecutar suite de pruebas automatizadas (pytest)
-              run: pytest -v tests
+              run: python -m pytest -v tests --cov=app --cov-report=term-missing --cov-report=xml --cov-report=json --cov-fail-under=85
 
             - name: 6. Levantar contenedores con Docker Compose
               run: docker compose up -d --build
@@ -58,6 +58,14 @@ jobs:
 
             - name: 9. Ejecutar pruebas de integración PostgreSQL
               run: python -m pytest -v tests_postgres
+
+            - name: Validar rutas auth con migraciones en PostgreSQL aislado
+              env:
+                AUTH_TEST_DATABASE_URL: postgresql+psycopg2://auth_ci:auth_ci_password_local@localhost:5433/backend_test
+              run: |
+                docker exec justificativos_db psql -U alumno -d postgres -c "CREATE ROLE auth_ci LOGIN PASSWORD 'auth_ci_password_local';"
+                docker exec justificativos_db psql -U alumno -d postgres -c "CREATE DATABASE backend_test OWNER auth_ci;"
+                python -m pytest -v tests/integration/test_auth_endpoints.py
 
             - name: 10. Insertar registro de prueba en PostgreSQL
               run: |

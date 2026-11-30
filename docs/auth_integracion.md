@@ -1,166 +1,147 @@
-# Avance de Macarena: contrato de autenticación e integración pendiente
+# Autenticación: integración de la parte de Macarena
 
-## Estado real
+## Estado y procedencia
 
-Rama local: feat/auth-endpoints, sobre el avance 7702b23. No se alteraron main,
-usuarios semilla, credenciales existentes, puertos, Docker ni Kubero. No se realizó
-commit, push o merge de este avance.
+Trabajo en `feat/auth-endpoints`, sin commit, push ni merge a main.
+Se integraron desde `origin/feat/docker-setup` (cc18343, con implementación
+e30928a de Alexis) los modelos, migraciones, repositorio SQLAlchemy, fábrica,
+JWT, refresh y entrega SMTP necesarios para conectar las rutas ya preparadas.
+No se modificaron Docker, Kubero, usuarios semilla, el archivo .env ni puertos.
+Los cambios locales anteriores se respaldaron antes de integrar.
 
-Se implementaron DTO, siete endpoints, servicios y dependencias por interfaces.
-**Todavía no son un sistema de autenticación operativo contra la base de datos.**
-No hay implementación duplicada de modelos, migraciones, JWT ni refresh: esas piezas
-siguen siendo de Sofía/Alexis. Sin adaptadores conectados las operaciones dependientes
-responden 503 AUTH_NOT_CONFIGURED y no emiten tokens ni crean cuentas simuladas.
-GET /auth/me sin credencial devuelve 401.
+Macarena: rutas/DTO, coordinación de servicios, Argon2id, política de contraseña,
+bloqueo de login y pruebas de integración HTTP. Alexis: implementación real de
+tokens/adaptadores y sus pruebas. Los archivos integrados de Alexis aparecen
+como nuevos respecto de esta rama; no representan trabajo reescrito desde cero.
+Se adoptó su contrato real: `nombre` en registro y `token_version` en usuario/JWT.
 
-## Archivos y responsabilidades
+## Rutas
 
-| Archivo | Responsabilidad |
-|---|---|
-| app/schemas/auth_dto.py | Entrada estricta, secretos con SecretStr, salida pública sin hashes |
-| app/routers/auth.py | HTTP, respuestas tipadas y documentación OpenAPI |
-| app/services/auth_service.py | Registro, login, usuario actual, refresh, logout y recuperación |
-| app/services/auth_contracts.py | Puertos tipados que deben implementar los adaptadores |
-| app/presentation/auth_dependencies.py | Fábrica del servicio, Bearer, usuario actual y require_roles |
-| app/presentation/auth_transport.py | Cookies, comprobación de origen y CSRF |
-| app/domain/auth_errors.py | Errores propios traducidos globalmente a HTTP |
-| tests/unit/test_auth_service.py | Coordinación de los casos de uso con dobles explícitos |
-| tests/unit/test_auth_http_contract.py | Contrato HTTP con dobles, NO integración real |
-
-Se conservaron PasswordSecurity (Argon2id), validate_password y LoginPolicy del
-avance anterior. Aplicación consume un puerto PasswordGateway, sin importar el
-framework ni la implementación concreta de hashing.
-
-## Contrato HTTP propuesto
-
-Estos nombres son la propuesta de la capa HTTP de Macarena y deben coordinarse con
-el equipo. No presuponen los nombres físicos del modelo Usuario.
-
-| Método y ruta | Entrada | Éxito |
+| Método | Ruta | Resultado |
 |---|---|---|
-| POST /auth/registro | email, password | 201 con usuario público |
-| POST /auth/login | email, password | 200 con access y cookies |
-| GET /auth/me | Authorization: Bearer ACCESS | 200 con usuario público |
-| POST /auth/refresh | Cookies y X-CSRF-Token, sin JSON | 200 con nuevo access y cookies rotadas |
-| POST /auth/logout | Cookies y X-CSRF-Token, sin JSON | 204 sin cuerpo |
-| POST /auth/recuperacion | email | 200 genérico |
-| POST /auth/restablecer | token, nueva_password | 200 y eliminación de cookies |
+| POST | /auth/registro | 201; contraseña >=12, rol estudiante asignado en servidor |
+| POST | /auth/login | 200; access en JSON y refresh opaco en cookie HttpOnly |
+| GET | /auth/me | 200; usuario activo y versión del access vigentes |
+| POST | /auth/refresh | 200; rotación y detección de reutilización |
+| POST | /auth/logout | 204; revocación de familia y eliminación de cookies |
+| POST | /auth/recuperacion | 200 genérico para cuentas existentes o desconocidas |
+| POST | /auth/restablecer | 200; clave nueva, consumo único e invalidación de sesiones |
 
-Éxitos conservan success/data/error/message. Los errores conservan
-error.code/message/details. Se documentan 400/401/403/409/422 y 503 de integración.
-401 incluye WWW-Authenticate: Bearer. DTO rechaza rol, password_hash e ID de cuenta
-en recuperación: la cuenta objetivo se obtiene solo del permiso validado.
-Se exige la política mínima de 12 caracteres en registro/reset; una contraseña corta
-en login se trata como credencial incorrecta, no se cambia la política retrospectivamente.
-Los datos de entrada secretos no se reflejan en errores públicos de validación.
+Validación 422; duplicados 409; credenciales/tokens 401; origen/CSRF 403;
+recuperación inválida o misma contraseña 400. Cinco intentos de login fallidos
+bloquean durante cinco minutos, dentro de una ventana de quince minutos.
+Refresh y logout requieren cookie auth_csrf y cabecera X-CSRF-Token coincidentes.
+Las cookies Secure se mantienen activas por defecto. Para pruebas exclusivamente
+locales por HTTP se puede configurar AUTH_COOKIE_SECURE=false en el .env local;
+en HTTPS debe mantenerse true. No enviar tokens ni claves a Git.
 
-## Cookies y navegador
+## Correcciones de esta integración
 
-- Access en JSON para usar como Bearer, nunca se guarda como refresh.
-- Refresh opaco en cookie refresh_token HttpOnly, SameSite=strict, ruta /auth.
-- Cookie auth_csrf legible en / para que el frontend envíe X-CSRF-Token con el mismo
-  valor al renovar o cerrar sesión. Se comprueba con comparación constante.
-- Cada login/renovación rota el valor CSRF. Las respuestas de sesión usan no-store.
-- Cookie Secure por defecto. AUTH_COOKIE_SECURE=false únicamente sirve para
-  desarrollo HTTP local controlado; el entorno HTTPS debe conservar true.
-- Se rechaza Origin ajeno salvo lista explícita AUTH_ALLOWED_ORIGINS. La opción
-  no activa CORS: si el equipo integra un frontend de otro origen, debe configurar
-  CORS con credenciales y orígenes explícitos de forma coordinada. No se añadió
-  una configuración global CORS permisiva.
-- Clientes no navegador también deben gestionar ambas cookies y X-CSRF-Token.
-- No hay claves JWT ficticias, usuarios preconfigurados ni firmas de prueba en producción.
+- Cambio de clave: consume también los demás permisos de recuperación pendientes,
+  incrementa token_version y revoca todos los refresh anteriores en la misma transacción.
+- Normalización UTC de fechas de intentos leídas desde SQLite; evita error 500 al
+  repetir un login fallido. PostgreSQL conserva su información de zona horaria.
+- Migración de autenticación usa CURRENT_TIMESTAMP, válido en SQLite y PostgreSQL.
+- El rechazo de login se lanza después de confirmar el contador; reutilización de
+  refresh confirma la revocación antes de devolver 401.
 
-## Acuerdo requerido con Sofía
-
-AuthRepository recibe la misma sesión SQLAlchemy de la petición. Sus métodos y
-tipos están en auth_contracts.py; un adaptador debe convertir ORM a AuthUser:
-
-- id_usuario/email/rol/activo/password_hash y token_version son nombres del puerto
-  interno, no columnas inventadas en el modelo definitivo. Confirmar su mapeo.
-- transaction() confirma al salir normalmente y revierte en excepción. El adaptador
-  maneja la transacción de la petición sin commits internos en cada método.
-- create_user(email, hash) asigna un perfil permitido del lado servidor y garantiza
-  unicidad; traduce conflictos concurrentes a DuplicateIdentity.
-- get_login_state/save_login_state persisten el contador incluso para identificadores
-  inexistentes, aplican limpieza/TTL para evitar crecimiento sin límites y serializan
-  intentos concurrentes. for_update no puede ser solo decorativo.
-- replace_password_and_invalidate cambia hash e incrementa la versión o mecanismo
-  equivalente que current_user pueda comprobar para invalidar access anteriores.
-- Todos los tiempos se normalizan a UTC con zona horaria.
-
-Los intentos fallidos se confirman antes de emitir 401. Lanzar el error dentro de
-la transacción borraría el contador con rollback; los tests comprueban esta diferencia.
-
-## Acuerdo requerido con Alexis
-
-TokenGateway es un adaptador sobre SUS funciones, no una segunda implementación:
-
-- issue_session(user) devuelve SessionTokens y persiste el refresh usando la sesión
-  de la petición. El access incluye versión de cuenta equivalente al contrato.
-- validate_access valida firma, algoritmo permitido, sub, exp, propósito y requisitos
-  de claims y traduce token inválido a TokenRejected. El servicio contrasta la versión
-  con la cuenta persistida y toma el rol actual de esa cuenta.
-- rotate_refresh bloquea y valida la fila (hash, expiración, estado y cuenta), marca
-  usado_en, inserta el reemplazo y enlaza reemplazado_por_id de forma atómica.
-- Si detecta reutilización, revoca toda la familia y DEVUELVE
-  RefreshOutcome(reused=True). No lanzar antes del commit: eso desharía la revocación.
-  El servicio confirma y solo después responde 401.
-- revoke_refresh_family revoca la sesión al hacer logout; no basta borrar la cookie.
-- request_recovery(user_o_None, identifier=...) controla solicitudes repetidas para
-  todos los identificadores y ofrece la misma respuesta exista o no la cuenta.
-  Encola/entrega por el canal independiente acordado sin exponer JWT en esta respuesta.
-  Debe coordinar la entrega con el commit para no enviar permisos que luego se reviertan.
-- consume_recovery valida firma/algoritmo/sub/exp/propósito/uso y consume el permiso
-  con bloqueo transaccional. Devuelve el usuario del token, sin aceptar ID libre.
-- revoke_all_sessions invalida todos los refresh y permisos de recuperación pendientes.
-  Junto con el cambio de versión del usuario impide reutilizar access previos.
-
-Se respeta la estructura RefreshTokenModel enviada por el equipo:
-id_refresh_token, id_usuario, id_familia, token_hash, creado_en, expira_en, usado_en,
-revocado_en y reemplazado_por_id. No se crearon ni se renombraron esos campos.
-
-## Conexión en el ensamblaje, cuando existan adaptadores
-
-La dependencia busca app.state.auth_service_factory. El ensamblaje deberá asignar
-una función que reciba la Session de get_db y devuelva AuthService construido con
-AuthRepository real, TokenGateway real y PasswordSecurity. Ambos adaptadores deben
-usar la MISMA sesión y respetar la frontera transaccional. No registrar los dobles
-de tests/unit como fábrica real.
-
-Sofía puede consumir get_current_user y require_roles para proteger routers de negocio.
-En este avance no se modificó su política de permisos ni se protegieron sus endpoints
-por cuenta propia. Login/me no equivalen a protección de todas las rutas.
-
-## Pruebas y cobertura
+## Pruebas reproducibles (PowerShell, desde la raíz del repositorio)
 
 ```powershell
-uv pip install --python .venv\Scripts\python.exe -r requirements-dev.txt
-.\.venv\Scripts\python.exe -m pytest tests --cov=app --cov-report=term-missing --cov-report=html:reports/coverage --cov-report=json:reports/coverage.json --cov-fail-under=85
-Start-Process .\reports\coverage\index.html
+.\.venv\Scripts\python.exe -m pytest tests/integration/test_auth_endpoints.py -q
+.\.venv\Scripts\python.exe -m pytest tests --cov=app --cov-report=term-missing --cov-report=html --cov-report=json -q
 ```
 
-pytest-cov queda incluido en requirements-dev.txt. El informe se calcula sobre app
-completa, sin exclusiones nuevas para elevar el porcentaje. .coverage y reports se
-ignoran en Git para no subir archivos locales con rutas del equipo.
+Las seis pruebas nuevas cubren las siete rutas usando HTTP TestClient, Argon2id,
+JWT y repositorio reales. Cada prueba recibe una base SQLite en un directorio
+temporal, creada mediante `alembic upgrade head`, sesiones reales por petición
+y limpieza automática. No se sustituye la base por mocks. Solo la entrega del
+correo se sustituye por un buzón capturado, para inspeccionar el enlace sin SMTP externo.
+Son pruebas de integración; no son E2E contra un proceso HTTP externo.
 
-Los tests nuevos usan dobles explícitos de repositorio y tokens. Verifican
-coordinación, rollback/commit, códigos, DTO, cookies y CSRF. NO certifican firma
-JWT, comportamiento del ORM de seguridad, almacenamiento de refresh en PostgreSQL,
-entrega de correo ni E2E. Su ubicación tests/unit/ lo deja explícito.
+La cobertura se calcula sobre app, incluidos los paquetes sin __init__.py, con
+umbral 85 en .coveragerc. El informe navegable queda en reports/coverage/index.html.
+No se excluyeron archivos de aplicación para aumentar el porcentaje.
 
-Pendiente de integración real: fixtures de Alexis con migraciones y base aislada,
-todos los endpoints contra adaptadores reales, escenarios de JWT alterado/vencido,
-rotación concurrente, reutilización persistida, recuperación de uso único y sesiones
-previas, y los tres E2E HTTP de la pauta. Superar 85% de líneas no sustituye esas pruebas.
+## Configuración de recuperación y pendientes del equipo
 
-## Resultado de esta revisión local
+SMTP_HOST, SMTP_PORT, SMTP_FROM y, cuando corresponda, SMTP_USER/SMTP_PASSWORD
+configuran el envío. RECOVERY_FRONTEND_URL indica la página receptora del enlace;
+este backend no incluye dicha interfaz. JWT_SECRET debe ser un secreto propio.
+.env.example contiene valores de ejemplo, no sustituye una configuración real.
+Sin SMTP/URL válidos, se conserva la respuesta genérica y se invalida el permiso
+que no pudo entregarse. No se devuelve el JWT de recuperación en JSON.
 
-- 90 pruebas aprobadas, sin fallos.
-- Cobertura de líneas de app: 93,30% (1337 de 1433 líneas ejecutables), con
-  59 archivos considerados e inclusión de módulos de paquetes sin __init__.py.
-- El comando con --cov-fail-under=85 terminó correctamente.
-- Reportes locales: reports/coverage/index.html y reports/coverage.json.
-- Este resultado corresponde al árbol de trabajo de feat/auth-endpoints posterior
-  a 7702b23. Los cambios nuevos todavía no tienen commit ni se han subido.
-- Una cobertura superior a 85% no certifica los modelos de seguridad, JWT,
-  PostgreSQL ni E2E que aún deben integrarse. Medir de nuevo tras cada integración.
+Pendientes externos: entrega SMTP real,
+protección por roles de las rutas de negocio a cargo de Sofía, los tres E2E de
+Alexis y la validación de CI/Docker/despliegue de Carlos. La suite local no
+certifica por sí sola esos puntos ni el entorno final.
+
+## Comprobación en PostgreSQL local
+
+Las seis pruebas de tests/integration/test_auth_endpoints.py también pasaron
+contra PostgreSQL real en el contenedor backend-g3-postgres-test: 6 passed.
+Cada prueba crea un esquema auth_test_<uuid>, ejecuta Alembic en ese esquema y
+lo elimina al finalizar (también si falla la prueba o la migración). No usa las
+tablas públicas ni la base clase. Esta comprobación no certifica despliegue,
+correo SMTP o concurrencia.
+
+Para repetir con el contenedor de prueba configurado en esta conversación:
+
+```powershell
+$env:AUTH_TEST_DATABASE_URL='postgresql+psycopg2://backend_test:clave_solo_pruebas_locales@127.0.0.1:55432/backend_test'
+.\.venv\Scripts\python.exe -m pytest tests/integration/test_auth_endpoints.py -v
+Remove-Item Env:AUTH_TEST_DATABASE_URL
+```
+
+La contraseña anterior pertenece únicamente al contenedor local de pruebas.
+Sin AUTH_TEST_DATABASE_URL, estas pruebas vuelven a usar SQLite temporal.
+La fixture rechaza motores distintos de PostgreSQL y bases distintas de backend_test
+cuando se proporciona esta variable. No modifica .env ni los puertos de la API.
+
+## Revisión del PR #17 después de integrar el PR #15
+
+Se incorporó origin/main 4d334ce a feat/auth-endpoints y se resolvieron los
+conflictos preservando las correcciones de recuperación, UTC y migraciones.
+Se mantuvo el ajuste de Alexis que fija AUTH_COOKIE_SECURE=true en los tests
+de contrato y se retiró el print de cookies de depuración.
+
+Compose transmite AUTH_COOKIE_SECURE (nombre consumido por la aplicación),
+orígenes y variables SMTP/recuperación. Se retiró COOKIE_SECURE del ejemplo.
+El workflow instala requirements-dev y exige cobertura >=85. Agrega ejecución
+de las seis pruebas auth con Alembic contra una base backend_test aislada.
+Las credenciales auth_ci del workflow son efímeras y solo sirven en CI.
+
+Validación local de esta revisión: 179 passed, cobertura 92,95%; Compose
+valida con docker compose --env-file .env.example config --quiet.
+La repetición PostgreSQL quedó bloqueada: conexión rechazada en 55432 y
+motor Docker Desktop no disponible. Las seis pruebas PostgreSQL habían
+pasado en la revisión anterior. Se deben repetir al iniciar Docker.
+El workflow de esa revisión ya pasó en GitHub. Los cambios posteriores deben volver a pasar CI.
+No se comprobó entrega SMTP real, E2E externos, linter/formateador ni Kubero.
+No se realizó commit, push o fusión del PR a main en esta revisión.
+
+## Evidencia de CI y diferencia con la repetición local (30 de noviembre de 2026)
+
+En el commit `392999f4ca02fb93517b3c70de64f90954b27be6` del PR #17 pasaron:
+
+- [CI PostgreSQL y persistencia, ejecución 46372931600](https://github.com/SofiNazaMorales/backend-2026-grupo-3/actions/runs/46372931600):
+  suite local del runner con umbral de cobertura, arranque de Compose, pruebas
+  `tests_postgres` sobre `clase_test`, y las seis pruebas de rutas auth con
+  Alembic sobre `backend_test`. También pasaron la inserción de un registro,
+  reinicio de contenedores conservando volúmenes y consulta del registro persistido.
+- [Build del PR, ejecución 46372931650](https://github.com/SofiNazaMorales/backend-2026-grupo-3/actions/runs/46372931650):
+  `build-pr` terminó correctamente. `publish-image` quedó omitido porque este
+  evento es un pull request. Esto no acredita una imagen publicada ni Kubero.
+
+Estas comprobaciones de PostgreSQL sí se ejecutaron en el runner de GitHub.
+En la última revisión local no se pudo repetir PostgreSQL: el contenedor de
+prueba en `127.0.0.1:55432` no estaba disponible y Docker Desktop no estaba activo.
+El error ocurrió al conectar, antes de ejecutar las aserciones; no contradice
+el resultado de CI. La ejecución local anterior de esas seis pruebas sí pasó.
+La suite local SQLite de la revisión obtuvo 179 pruebas y 92,95 % de cobertura.
+
+Los resultados anteriores corresponden al commit identificado, no a cambios
+posteriores. Después de este arreglo de codificación deben revisarse los nuevos
+checks del mismo PR. La entrega SMTP, los E2E externos y el despliegue en Kubero
+siguen requiriendo sus propias evidencias.

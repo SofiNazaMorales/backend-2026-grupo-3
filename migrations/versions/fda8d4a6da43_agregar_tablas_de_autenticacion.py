@@ -31,8 +31,8 @@ def upgrade() -> None:
     sa.Column('intentos_fallidos', sa.Integer(), server_default=sa.text('0'), nullable=False),
     sa.Column('bloqueado_hasta', sa.DateTime(timezone=True), nullable=True),
     sa.Column('token_version', sa.Integer(), server_default=sa.text('0'), nullable=False),
-    sa.Column('creado_en', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.Column('actualizado_en', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.Column('creado_en', sa.DateTime(timezone=True), server_default=sa.text('CURRENT_TIMESTAMP'), nullable=False),
+    sa.Column('actualizado_en', sa.DateTime(timezone=True), server_default=sa.text('CURRENT_TIMESTAMP'), nullable=False),
     sa.PrimaryKeyConstraint('id_usuario')
     )
     op.create_index(op.f('ix_usuarios_email'), 'usuarios', ['email'], unique=True)

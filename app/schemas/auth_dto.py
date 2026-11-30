@@ -32,7 +32,7 @@ class RegistroDTO(AuthInputDTO):
     def password_policy(cls, value: SecretStr) -> SecretStr:
         validate_password(value.get_secret_value())
         return value
-    
+
 class LoginDTO(AuthInputDTO):
     email: EmailStr
     # Login no exige la política de registro: una clave incorrecta recibe 401.
