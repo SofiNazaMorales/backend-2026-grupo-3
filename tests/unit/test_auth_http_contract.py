@@ -17,7 +17,8 @@ PASSWORD = "Clave-de-prueba-123"
 
 
 @pytest.fixture
-def setup():
+def setup(monkeypatch):
+    monkeypatch.setenv("AUTH_COOKIE_SECURE", "true")
     service, repo, gateway = build_service()
     app = FastAPI()
     app.include_router(router)
@@ -66,7 +67,6 @@ def test_registro_y_login_no_exponen_hash_ni_refresh(setup):
     assert "refresh_token" not in response.text
     assert response.headers["cache-control"] == "no-store"
     cookies = response.headers.get_list("set-cookie")
-    print("\nCOOKIES RECIBIDAS:", cookies)
     assert any("HttpOnly" in c and "Secure" in c and "SameSite=strict" in c and c.startswith("refresh_token=") for c in cookies)
     assert client.get("/auth/me", headers={"Authorization": "Bearer "+response.json()["data"]["access_token"]}).status_code == 200
 
