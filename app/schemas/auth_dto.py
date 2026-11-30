@@ -23,7 +23,7 @@ class RegistroDTO(AuthInputDTO):
         nombre = value.strip()
 
         if not nombre:
-            raise ValueError("El nombre no puede estar vacÃ­o")
+            raise ValueError("El nombre no puede estar vacío")
 
         return nombre
 
@@ -35,7 +35,7 @@ class RegistroDTO(AuthInputDTO):
 
 class LoginDTO(AuthInputDTO):
     email: EmailStr
-    # Login no exige la polÃ­tica de registro: una clave incorrecta recibe 401.
+    # Login no exige la política de registro: una clave incorrecta recibe 401.
     password: SecretStr = Field(repr=False)
 
     @field_validator("password")
@@ -64,7 +64,7 @@ class RestablecerDTO(AuthInputDTO):
     @classmethod
     def bounded_token(cls, value: SecretStr) -> SecretStr:
         if not 1 <= len(value.get_secret_value()) <= 8192:
-            raise ValueError("Permiso de recuperaciÃ³n invÃ¡lido")
+            raise ValueError("Permiso de recuperación inválido")
         return value
 
 

@@ -16,7 +16,7 @@ from app.services.auth_contracts import (
 
 
 def unauthorized() -> AuthError:
-    return AuthError(401, "INVALID_CREDENTIALS", "Credenciales invÃ¡lidas o acceso no permitido")
+    return AuthError(401, "INVALID_CREDENTIALS", "Credenciales inválidas o acceso no permitido")
 
 logger = logging.getLogger(__name__)
 class AuthService:
@@ -79,7 +79,7 @@ class AuthService:
                     result = self.tokens.issue_session(user)
                 else:
                     self.repository.save_login_state(email, self.policy.record_failure(state, now))
-        # Fuera de la transacciÃ³n: el rechazo no debe deshacer el contador de fallos.
+        # Fuera de la transacción: el rechazo no debe deshacer el contador de fallos.
         if result is None:
             raise unauthorized()
         return result
@@ -100,8 +100,8 @@ class AuthService:
         try:
             with self.repository.transaction():
                 outcome = self.tokens.rotate_refresh(refresh_token)
-                # El gateway marca usada/reemplazada la fila. Si hubo reutilizaciÃ³n,
-                # revoca la familia y devuelve reused=True SIN lanzar aÃºn un error.
+                # El gateway marca usada/reemplazada la fila. Si hubo reutilización,
+                # revoca la familia y devuelve reused=True SIN lanzar aún un error.
                 if not outcome.reused and outcome.tokens is not None:
                     user = self.repository.find_by_id(outcome.tokens.id_usuario)
                     if user is not None and user.activo:
@@ -110,7 +110,7 @@ class AuthService:
                         self.tokens.revoke_all_sessions(outcome.tokens.id_usuario)
         except TokenRejected as exc:
             raise unauthorized() from exc
-        # TambiÃ©n confirmar la revocaciÃ³n al detectar reutilizaciÃ³n.
+        # También confirmar la revocación al detectar reutilización.
         if result is None:
             raise unauthorized()
         return result
@@ -125,7 +125,7 @@ class AuthService:
     def request_recovery(self, email: str) -> None:
         normalized_email = email.strip().casefold()
 
-        # Generar y registrar el token dentro de la transacciÃ³n.
+        # Generar y registrar el token dentro de la transacción.
         with self.repository.transaction():
             user = self.repository.find_by_email(normalized_email)
 
@@ -134,14 +134,14 @@ class AuthService:
                 identifier=normalized_email,
             )
 
-        # La transacciÃ³n ya fue confirmada. Ahora podemos enviar el correo.
+        # La transacción ya fue confirmada. Ahora podemos enviar el correo.
         if recovery_issue is None:
             return
 
-        # Evitar intentar enviar si falta la configuraciÃ³n.
+        # Evitar intentar enviar si falta la configuración.
         if self.email_gateway is None or not self.recovery_frontend_url:
             logger.error(
-                "No se pudo enviar el correo de recuperaciÃ³n: "
+                "No se pudo enviar el correo de recuperación: "
                 "servicio de correo o URL no configurados."
             )
             self._invalidate_recovery_token(recovery_issue.raw_token)
@@ -160,7 +160,7 @@ class AuthService:
                 recovery_url=recovery_url,
             )
         except Exception:
-            logger.error("FallÃ³ el envÃ­o del correo de recuperaciÃ³n.")
+            logger.error("Falló el envío del correo de recuperación.")
             self._invalidate_recovery_token(recovery_issue.raw_token)
 
     def _invalidate_recovery_token(self, token: str) -> None:
@@ -169,7 +169,7 @@ class AuthService:
                 self.tokens.invalidate_recovery(token)
         except Exception:
             logger.error(
-                "No se pudo invalidar el permiso de recuperaciÃ³n."
+                "No se pudo invalidar el permiso de recuperación."
             )
     def reset_password(self, recovery_token: str, password: str) -> None:
         validate_password(password)
@@ -180,12 +180,12 @@ class AuthService:
                 user = self.repository.find_by_id(user_id, for_update=True)
                 if user is None or not user.activo:
                     raise TokenRejected()
-                # Un permiso vÃ¡lido solo permite definir una clave nueva.
+                # Un permiso válido solo permite definir una clave nueva.
                 if self.passwords.verify_password(password, user.password_hash):
-                    raise AuthError(400, "PASSWORD_UNCHANGED", "La contraseÃ±a nueva debe ser diferente")
+                    raise AuthError(400, "PASSWORD_UNCHANGED", "La contraseña nueva debe ser diferente")
                 self.repository.replace_password_and_invalidate(user_id, password_hash)
                 self.repository.save_login_state(user.email, self.policy.record_success())
                 self.tokens.revoke_all_sessions(user_id)
-                # Consumo, hash, versiÃ³n y revocaciÃ³n se confirman juntos.
+                # Consumo, hash, versión y revocación se confirman juntos.
         except TokenRejected as exc:
-            raise AuthError(400, "INVALID_RECOVERY", "El permiso de recuperaciÃ³n no es vÃ¡lido") from exc
+            raise AuthError(400, "INVALID_RECOVERY", "El permiso de recuperación no es válido") from exc

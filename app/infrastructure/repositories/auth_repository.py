@@ -37,7 +37,7 @@ class AuthRepositorySQLAlchemy:
 
     @contextmanager
     def transaction(self):
-        """Controla una transacciÃƒÂ³n completa del caso de uso."""
+        """Controla una transacción completa del caso de uso."""
         with self.session.begin():
             yield
 
@@ -94,8 +94,8 @@ class AuthRepositorySQLAlchemy:
         )
 
         try:
-            # El savepoint permite traducir una colisiÃƒÂ³n de unicidad
-            # sin invalidar la transacciÃƒÂ³n exterior.
+            # El savepoint permite traducir una colisión de unicidad
+            # sin invalidar la transacción exterior.
             with self.session.begin_nested():
                 self.session.add(model)
                 self.session.flush()
