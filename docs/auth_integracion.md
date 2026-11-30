@@ -98,3 +98,25 @@ La contraseña anterior pertenece únicamente al contenedor local de pruebas.
 Sin AUTH_TEST_DATABASE_URL, estas pruebas vuelven a usar SQLite temporal.
 La fixture rechaza motores distintos de PostgreSQL y bases distintas de backend_test
 cuando se proporciona esta variable. No modifica .env ni los puertos de la API.
+
+## Revisión del PR #17 después de integrar el PR #15
+
+Se incorporó origin/main 4d334ce a feat/auth-endpoints y se resolvieron los
+conflictos preservando las correcciones de recuperación, UTC y migraciones.
+Se mantuvo el ajuste de Alexis que fija AUTH_COOKIE_SECURE=true en los tests
+de contrato y se retiró el print de cookies de depuración.
+
+Compose transmite AUTH_COOKIE_SECURE (nombre consumido por la aplicación),
+orígenes y variables SMTP/recuperación. Se retiró COOKIE_SECURE del ejemplo.
+El workflow instala requirements-dev y exige cobertura >=85. Agrega ejecución
+de las seis pruebas auth con Alembic contra una base backend_test aislada.
+Las credenciales auth_ci del workflow son efímeras y solo sirven en CI.
+
+Validación local de esta revisión: 179 passed, cobertura 92,95%; Compose
+valida con docker compose --env-file .env.example config --quiet.
+La repetición PostgreSQL quedó bloqueada: conexión rechazada en 55432 y
+motor Docker Desktop no disponible. Las seis pruebas PostgreSQL habían
+pasado en la revisión anterior. Se deben repetir al iniciar Docker.
+El nuevo workflow necesita ejecutarse en GitHub después del commit/push.
+No se comprobó entrega SMTP real, E2E externos, linter/formateador ni Kubero.
+No se realizó commit, push o fusión del PR a main en esta revisión.
